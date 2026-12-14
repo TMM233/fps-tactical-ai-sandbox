@@ -1,0 +1,54 @@
+{
+  "name": "fps-tactical-ai-sandbox",
+  "version": "1.0.0",
+  "description": "5v5 Competitive FPS Tactical AI & Multimodal VLM/RL Research Sandbox — Hierarchical Rule-Based IGL Bots, Utility Lineups, 64Hz Deterministic Simulation, 3 Maps x 8 Visual Styles (CS2/CSGO/CS1.6/Valorant/Cyberpunk/COD/Apex), LAN Co-op, and External Model Bridge.",
+  "license": "MIT",
+  "homepage": "https://tmm233.github.io/fps-tactical-ai-sandbox/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TMM233/fps-tactical-ai-sandbox.git"
+  },
+  "keywords": [
+    "fps-ai",
+    "tactical-ai",
+    "rule-based-ai",
+    "game-ai",
+    "igl-commander",
+    "utility-lineups",
+    "counter-strike",
+    "cs2",
+    "multimodal-llm",
+    "vlm-agent",
+    "multi-agent",
+    "reinforcement-learning",
+    "deterministic-simulation",
+    "threejs",
+    "webgl",
+    "typescript",
+    "ai-sandbox",
+    "bot-framework"
+  ],
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/web",
+    "dev:lan": "npm run start --workspace=apps/lan-server",
+    "dev:model-bridge": "npm run start --workspace=apps/model-bridge",
+    "build": "npm run build --workspace=packages/sim-core && npm run build --workspace=packages/ai-bots && npm run build --workspace=apps/headless-runner && npm run build --workspace=apps/lan-server && npm run build --workspace=apps/model-bridge && npm run build --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspace=packages/sim-core && npm run typecheck --workspace=packages/ai-bots && npm run typecheck --workspace=apps/headless-runner && npm run typecheck --workspace=apps/lan-server && npm run typecheck --workspace=apps/model-bridge && npm run typecheck --workspace=apps/web",
+    "test": "npm run test --workspace=packages/sim-core && npm run test --workspace=packages/ai-bots && npm run test --workspace=apps/lan-server && npm run test --workspace=apps/model-bridge",
+    "bench:headless": "npm run bench --workspace=apps/headless-runner",
+    "verify:replay": "npm run verify:replay --workspace=apps/headless-runner"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "ws": "^8.23.2"
+  }
+}

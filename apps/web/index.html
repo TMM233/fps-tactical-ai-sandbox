@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sandstone 5v5 — Competitive FPS AI Research Sandbox</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top Control & Session / Access Mode Toolbar -->
+      <header class="top-bar">
+        <div class="brand-cluster">
+          <div class="brand-badge">5v5 AI SANDBOX</div>
+          <button type="button" id="btn-open-start-screen" class="btn-subtle btn-setup" title="Open Tactical Start &amp; Match Setup Screen">
+            🏠 Setup
+          </button>
+
+          <!-- Session Mode Switcher: Singleplayer vs LAN Multiplayer -->
+          <div class="session-switcher" id="session-mode-switcher" role="tablist" aria-label="Session Mode">
+            <button type="button" class="sess-btn active" data-session="singleplayer" title="100% Local Browser Simulation + Bots + Replay">
+              单人 Singleplayer
+            </button>
+            <button type="button" class="sess-btn" data-session="lan" title="Connect to @sandbox/lan-server for 1–10 Human + AI LAN Co-op/PvP">
+              局域网 LAN
+            </button>
+          </div>
+
+          <button type="button" id="btn-model-bridge-help" class="btn-subtle btn-bridge" title="External AI Model Challenge & Model Bridge Launch Commands">
+            🤖 AI 模型挑战
+          </button>
+
+          <div class="access-switcher" id="access-mode-switcher" role="tablist" aria-label="Observation Access Mode">
+            <button type="button" class="mode-btn active" data-access="god_structured" title="Omniscient WorldState + Team Plans + AI DecisionTraces">
+              <span class="mode-dot mode-god"></span>
+              <span class="mode-label">God Structured</span>
+              <span class="mode-sub">上帝全量</span>
+            </button>
+            <button type="button" class="mode-btn" data-access="team_structured" title="Fair Team-Filtered Observation + Sound Pings + Intel Ghosts">
+              <span class="mode-dot mode-team"></span>
+              <span class="mode-label">Team Structured</span>
+              <span class="mode-sub">团队合法</span>
+            </button>
+            <button type="button" class="mode-btn" data-access="multimodal_nonintrusive" title="Pure First-Person RGB + 3D WebAudio Spatial Sound (Zero Cheats)">
+              <span class="mode-dot mode-mm"></span>
+              <span class="mode-label">Multimodal RGB+Audio</span>
+              <span class="mode-sub">多模态非侵入</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="match-config-cluster">
+          <label class="cfg-field map-accent" title="Tactical Arena Map (Dust2 / Inferno / Ancient)">
+            <span>Map</span>
+            <select id="map-select"></select>
+          </label>
+          <label class="cfg-field" title="Gameplay Mode">
+            <span>Mode</span>
+            <select id="cfg-game-mode">
+              <option value="bomb_defusal">爆破 Bomb Defusal</option>
+              <option value="tdm">死斗 Team Deathmatch</option>
+            </select>
+          </label>
+          <label class="cfg-field" title="Agents per team">
+            <span>Size</span>
+            <select id="cfg-team-size">
+              <option value="1">1v1</option>
+              <option value="2">2v2</option>
+              <option value="3">3v3</option>
+              <option value="4">4v4</option>
+              <option value="5" selected>5v5</option>
+            </select>
+          </label>
+          <label class="cfg-field ct-accent" title="CT AI Style Preset">
+            <span>CT AI</span>
+            <select id="cfg-ct-preset">
+              <option value="random">random</option>
+              <option value="casual">casual</option>
+              <option value="skilled">skilled</option>
+              <option value="mechanical">mechanical</option>
+              <option value="strategic" selected>strategic</option>
+              <option value="structured">structured</option>
+              <option value="adaptive">adaptive</option>
+            </select>
+          </label>
+          <label class="cfg-field t-accent" title="T AI Style Preset">
+            <span>T AI</span>
+            <select id="cfg-t-preset">
+              <option value="random">random</option>
+              <option value="casual">casual</option>
+              <option value="skilled">skilled</option>
+              <option value="mechanical">mechanical</option>
+              <option value="strategic" selected>strategic</option>
+              <option value="structured">structured</option>
+              <option value="adaptive">adaptive</option>
+            </select>
+          </label>
+          <label class="cfg-field seed-field" title="Deterministic PRNG Seed">
+            <span>Seed</span>
+            <input id="cfg-seed" type="number" value="20261213" step="1" />
+          </label>
+          <button type="button" id="btn-rand-seed" class="btn-icon" title="Randomize Seed">🎲</button>
+          <button type="button" id="btn-reset-match" class="btn-primary">Reset Match</button>
+        </div>
+      </header>
+
+      <!-- Mode Context Sub-bar -->
+      <div class="sub-bar" id="mode-sub-bar">
+        <div class="sub-bar-left">
+          <label class="cfg-field focal-field" id="focal-field-wrap">
+            <span>Focal Agent</span>
+            <select id="sel-focal-agent"></select>
+          </label>
+
+          <!-- Human Takeover + Commander / Squad Member Role Selector + Buy & Sensitivity -->
+          <div class="human-role-cluster" id="human-role-cluster">
+            <button type="button" id="btn-human-toggle" class="btn-accent">Take Human Control (FPS)</button>
+            <button type="button" id="btn-open-buy-menu" class="btn-subtle btn-buy-quick hidden" title="Open Weapon &amp; Utility Shop (B)">
+              🛒 Buy [B]
+            </button>
+            <label class="cfg-field role-field" title="Human Tactical Role: Commander issues orders to AI teammates; Squad Member receives optional AI IGL orders">
+              <span>Role</span>
+              <select id="sel-human-role">
+                <option value="commander">🎙️ 指挥官 Commander (IGL)</option>
+                <option value="member" selected>📋 普通队员 Squad Member</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="sens-pill" title="FPS Mouse Sensitivity Multiplier (Saved Automatically · 0.20×–3.00×)">
+            <span>🖱️ Sens</span>
+            <input type="range" id="rng-mouse-sens" min="0.2" max="3.0" step="0.05" value="1.0" class="sens-slider" />
+            <b id="val-mouse-sens" class="sens-val">1.00×</b>
+          </label>
+
+          <!-- LAN Quick Status Controls (visible in LAN session mode) -->
+          <div class="lan-subbar-cluster hidden" id="lan-subbar-cluster">
+            <button type="button" id="btn-toggle-lan-lobby" class="btn-accent">🌐 LAN Lobby</button>
+            <span id="lan-status-pill" class="lan-status-pill status-off">LAN: Disconnected</span>
+            <span id="lan-ping-pill" class="mini-pill hidden">0ms</span>
+          </div>
+
+          <div class="mode-controls" id="ctrl-god">
+            <label class="chk-pill"><input type="checkbox" id="chk-god-follow" /> Follow Selected</label>
+            <label class="chk-pill"><input type="checkbox" id="chk-god-fov" checked /> Vision Cones</label>
+            <label class="chk-pill"><input type="checkbox" id="chk-god-zones" checked /> Zone Labels</label>
+            <button type="button" id="btn-god-reset-cam" class="btn-subtle">Reset Overhead Cam</button>
+            <span class="hint-text">LMB Click Agent · LMB Drag / WASD Pan · RMB Drag Orbit · Wheel Zoom</span>
+          </div>
+          <div class="mode-controls hidden" id="ctrl-team">
+            <div class="seg-mini">
+              <button type="button" class="seg-mini-btn active" data-team-cam="overhead">Overhead FoW</button>
+              <button type="button" class="seg-mini-btn" data-team-cam="pov">Agent POV</button>
+            </div>
+            <label class="chk-pill"><input type="checkbox" id="chk-team-rays" checked /> 16-Ray Depth Scan</label>
+            <label class="chk-pill"><input type="checkbox" id="chk-team-zones" checked /> Zone Labels</label>
+            <span class="fairness-badge">STRICT FAIRNESS · ZERO HIDDEN ENEMIES</span>
+          </div>
+          <div class="mode-controls hidden" id="ctrl-mm">
+            <label class="chk-pill"><input type="checkbox" id="chk-mm-radar" checked /> Mini-Radar</label>
+            <label class="chk-pill"><input type="checkbox" id="chk-mm-damage" checked /> Damage Red Arc</label>
+            <label class="chk-pill"><input type="checkbox" id="chk-mm-crosshair" checked /> Dynamic Crosshair</label>
+            <label class="chk-pill"><input type="checkbox" id="chk-mm-audio" checked /> 3D Spatial Audio</label>
+            <input type="range" id="rng-mm-volume" min="0" max="1" step="0.05" value="0.7" title="Master Audio Volume" class="vol-slider" />
+            <button type="button" id="btn-capture-mm" class="btn-subtle" title="Capture raw RGBA + Stereo PCM MultimodalNonIntrusiveObservation">Capture Sensory Frame</button>
+            <span class="fairness-badge mm-badge">NON-INTRUSIVE · ZERO STRUCTURED CHEATS</span>
+          </div>
+        </div>
+        <div class="sub-bar-right">
+          <div class="theme-cluster" id="theme-cluster" title="Live 8-Style Procedural Visual Theme Mode (Fixed vs Per-Round Domain Randomization)">
+            <label class="cfg-field theme-mode-accent" title="Fixed locks one visual style; Random / Round auto-switches style every new round">
+              <span>Theme</span>
+              <select id="theme-mode-select">
+                <option value="fixed">Fixed Style</option>
+                <option value="random_per_round">🎲 Random / Round</option>
+              </select>
+            </label>
+            <label class="cfg-field theme-accent" id="theme-select-wrap" title="Active Visual Style (Live Hot-Swap without Reset)">
+              <span id="theme-select-prefix">Style</span>
+              <select id="theme-select"></select>
+            </label>
+          </div>
+          <button type="button" id="btn-toggle-inspector" class="btn-subtle">Inspector ▸</button>
+        </div>
+      </div>
+
+      <!-- Main Workspace: LAN Lobby (optional) + 3D Viewport + Collapsible Inspector -->
+      <main class="workspace">
+        <!-- LAN Multiplayer Lobby Panel -->
+        <aside class="lan-lobby-panel hidden" id="lan-lobby-panel">
+          <div class="lan-lobby-header">
+            <h2>🌐 局域网多人大厅 · LAN Lobby</h2>
+            <button type="button" id="btn-close-lan-lobby" class="btn-icon" title="Hide Lobby Panel">✕</button>
+          </div>
+          <div class="lan-lobby-body">
+            <div class="ins-card">
+              <div class="ins-card-title">
+                <span>Server Connection</span>
+                <span id="lan-panel-status" class="mini-pill">DISCONNECTED</span>
+              </div>
+              <div class="lan-form-row">
+                <input id="lan-ws-url" type="text" class="lan-input" placeholder="ws://192.168.1.10:8765" />
+              </div>
+              <div class="lan-btn-row">
+                <button type="button" id="btn-lan-connect" class="btn-primary">Connect &amp; Join</button>
+                <button type="button" id="btn-lan-disconnect" class="btn-subtle" disabled>Disconnect</button>
+              </div>
+              <div id="lan-urls-box" class="lan-urls-box hidden"></div>
+              <div id="lan-error-box" class="lan-error-box hidden"></div>
+            </div>
+
+            <div class="ins-card">
+              <div class="ins-card-title"><span>Player Seat &amp; Role</span></div>
+              <div class="lan-grid">
+                <label class="lan-field">
+                  <span>Player Name</span>
+                  <input id="lan-player-name" type="text" class="lan-input" value="Player-1" maxlength="24" />
+                </label>
+                <label class="lan-field">
+                  <span>Room ID</span>
+                  <input id="lan-room-id" type="text" class="lan-input" value="default" maxlength="24" />
+                </label>
+                <label class="lan-field">
+                  <span>Team</span>
+                  <select id="lan-team" class="lan-select">
+                    <option value="CT">CT (Blue)</option>
+                    <option value="T">T (Orange)</option>
+                    <option value="SPECTATOR">Spectator</option>
+                  </select>
+                </label>
+                <label class="lan-field">
+                  <span>Seat</span>
+                  <select id="lan-seat" class="lan-select">
+                    <option value="auto" selected>Auto Seat</option>
+                    <option value="0">Seat 1 (#0)</option>
+                    <option value="1">Seat 2 (#1)</option>
+                    <option value="2">Seat 3 (#2)</option>
+                    <option value="3">Seat 4 (#3)</option>
+                    <option value="4">Seat 5 (#4)</option>
+                  </select>
+                </label>
+                <label class="lan-field">
+                  <span>Human Role</span>
+                  <select id="lan-role" class="lan-select">
+                    <option value="commander">🎙️ 指挥官 Commander</option>
+                    <option value="member" selected>📋 普通队员 Member</option>
+                  </select>
+                </label>
+                <label class="lan-field">
+                  <span>Access Mode</span>
+                  <select id="lan-access" class="lan-select">
+                    <option value="multimodal_nonintrusive" selected>Multimodal RGB+Audio</option>
+                    <option value="team_structured">Team Structured</option>
+                    <option value="god_structured">God Structured (Spec)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="lan-btn-row">
+                <button type="button" id="btn-lan-apply-seat" class="btn-subtle" disabled>Apply Seat / Role</button>
+                <button type="button" id="btn-lan-start" class="btn-accent" disabled>▶ Start Match</button>
+                <button type="button" id="btn-lan-reset" class="btn-subtle" disabled>↺ Reset</button>
+              </div>
+            </div>
+
+            <div class="ins-card">
+              <div class="ins-card-title">
+                <span>Live Room Roster</span>
+                <span id="lan-room-status-pill" class="mini-pill">OFFLINE</span>
+              </div>
+              <div id="lan-roster-body" class="lan-roster-body">
+                <div class="reason-box">Start LAN server with <code>npm run start --workspace=apps/lan-server</code> and click Connect.</div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <section class="viewport-container" id="viewport-container">
+          <canvas id="gl-canvas" class="gl-canvas"></canvas>
+          <canvas id="hud-canvas" class="hud-canvas"></canvas>
+
+          <!-- Commander Order Broadcast Toast -->
+          <div id="commander-toast" class="commander-toast hidden"></div>
+
+          <!-- Squad Member Advisory AI-IGL / Commander Order HUD (Top-Left below Mini-Radar) -->
+          <div id="igl-order-hud" class="igl-order-hud hidden"></div>
+
+          <!-- PointerLock / Human FPS Status Banner -->
+          <div id="pointer-lock-banner" class="pointer-banner hidden">
+            <div class="pointer-banner-card">
+              <div class="pointer-title">HUMAN FPS CONTROL ACTIVE</div>
+              <div class="pointer-desc">
+                Click viewport to lock mouse · <b>WASD</b> Move · <b>Shift</b> Walk · <b>Ctrl/C</b> Crouch ·
+                <b>Space</b> Jump · <b>LMB</b> Fire · <b>RMB</b> AWP Scope · <b>R</b> Reload · <b>E</b> Plant/Defuse ·
+                <b>1-7</b> Slot · <b>B</b> Shop · <b>Tab</b> Scoreboard · <b>G</b> Drop Util · <b>Esc</b> Unlock
+              </div>
+              <div class="pointer-banner-tools">
+                <label class="banner-sens-row" title="Adjust FPS Mouse Sensitivity">
+                  <span>🖱️ 鼠标灵敏度 Sensitivity</span>
+                  <input type="range" id="rng-banner-sens" min="0.2" max="3.0" step="0.05" value="1.0" class="sens-slider" />
+                  <b id="val-banner-sens" class="sens-val">1.00×</b>
+                </label>
+                <button type="button" id="btn-banner-buy" class="btn-subtle btn-buy-quick">🛒 打开商店 (B)</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Press-B CS2 Tactical Buy Menu Overlay -->
+          <div id="buy-menu-overlay" class="buy-overlay hidden" role="dialog" aria-modal="true" aria-label="Tactical Weapon &amp; Utility Buy Menu">
+            <div class="buy-card">
+              <header class="buy-header">
+                <div class="buy-title-wrap">
+                  <span class="buy-kicker">TACTICAL ARMORY · PRESS [B] TO TOGGLE</span>
+                  <h2 class="buy-title">🛒 战术装备商店 · Buy Menu</h2>
+                </div>
+                <div class="buy-header-right">
+                  <span id="buy-window-pill" class="mini-pill good">BUY WINDOW OPEN</span>
+                  <span id="buy-util-count-pill" class="mini-pill">UTIL 0 / 4</span>
+                  <button type="button" id="btn-close-buy-menu" class="btn-icon" title="Close Buy Menu (B / Esc)">✕</button>
+                </div>
+              </header>
+
+              <div class="buy-body">
+                <div class="buy-section">
+                  <div class="buy-sec-head">
+                    <span class="buy-sec-title">主武器 · PRIMARY WEAPONS</span>
+                    <span class="buy-sec-hint">按 1–3 或点击立即换枪并满弹匣</span>
+                  </div>
+                  <div class="buy-grid buy-grid-weapons">
+                    <button type="button" class="buy-item-btn" data-buy-item="ak47">
+                      <span class="buy-key">1</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">AK-47</strong>
+                          <span class="buy-item-badge" data-buy-badge="ak47">30 / 90</span>
+                        </div>
+                        <div class="buy-item-sub">1-Tap 爆头秒杀 · 强穿墙 · 高爆发</div>
+                      </div>
+                    </button>
+                    <button type="button" class="buy-item-btn" data-buy-item="m4a1">
+                      <span class="buy-key">2</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">M4A1-S</strong>
+                          <span class="buy-item-badge" data-buy-badge="m4a1">30 / 90</span>
+                        </div>
+                        <div class="buy-item-sub">消音零弹道 · 低后坐力 · 中远极稳</div>
+                      </div>
+                    </button>
+                    <button type="button" class="buy-item-btn" data-buy-item="awp">
+                      <span class="buy-key">3</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">AWP</strong>
+                          <span class="buy-item-badge" data-buy-badge="awp">5 / 30</span>
+                        </div>
+                        <div class="buy-item-sub">右键二段开镜 · 一枪致命 · 极致穿墙</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="buy-section">
+                  <div class="buy-sec-head">
+                    <span class="buy-sec-title">战术道具与护甲 · UTILITIES &amp; KEVLAR</span>
+                    <span class="buy-sec-hint">上限 4 颗（烟1 / 闪2 / 火1 / 雷1）· 开局 30s / 出生点 / 死斗可补给</span>
+                  </div>
+                  <div class="buy-grid buy-grid-utils">
+                    <button type="button" class="buy-item-btn" data-buy-item="smoke">
+                      <span class="buy-key">4</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">Smoke 烟雾弹</strong>
+                          <span class="buy-item-badge" data-buy-badge="smoke">0 / 1</span>
+                        </div>
+                        <div class="buy-item-sub">封锁视野 · 灭火</div>
+                      </div>
+                    </button>
+                    <button type="button" class="buy-item-btn" data-buy-item="flash">
+                      <span class="buy-key">5</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">Flash 闪光弹</strong>
+                          <span class="buy-item-badge" data-buy-badge="flash">0 / 2</span>
+                        </div>
+                        <div class="buy-item-sub">强白致盲 · 协同突破</div>
+                      </div>
+                    </button>
+                    <button type="button" class="buy-item-btn" data-buy-item="molotov">
+                      <span class="buy-key">6</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">Molotov 燃烧弹</strong>
+                          <span class="buy-item-badge" data-buy-badge="molotov">0 / 1</span>
+                        </div>
+                        <div class="buy-item-sub">清点逼位 · 拖延拆包</div>
+                      </div>
+                    </button>
+                    <button type="button" class="buy-item-btn" data-buy-item="he">
+                      <span class="buy-key">7</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">HE 高爆手雷</strong>
+                          <span class="buy-item-badge" data-buy-badge="he">0 / 1</span>
+                        </div>
+                        <div class="buy-item-sub">范围爆发 · 残血收割</div>
+                      </div>
+                    </button>
+                    <button type="button" class="buy-item-btn buy-item-armor" data-buy-item="armor">
+                      <span class="buy-key">8</span>
+                      <div class="buy-item-main">
+                        <div class="buy-item-top">
+                          <strong class="buy-item-name">Kevlar + Helmet 护甲</strong>
+                          <span class="buy-item-badge" data-buy-badge="armor">100 AP</span>
+                        </div>
+                        <div class="buy-item-sub">补满 100 护甲</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <footer class="buy-footer">
+                <label class="banner-sens-row" title="FPS Mouse Sensitivity Multiplier">
+                  <span>🖱️ 鼠标灵敏度 Sens</span>
+                  <input type="range" id="rng-buy-sens" min="0.2" max="3.0" step="0.05" value="1.0" class="sens-slider" />
+                  <b id="val-buy-sens" class="sens-val">1.00×</b>
+                </label>
+                <span class="buy-footer-hint">按 <b>1–8</b> 快捷购买 · 按 <b>B</b> / <b>Esc</b> 返回战场</span>
+              </footer>
+            </div>
+          </div>
+
+          <!-- Hold-Tab CS2 Match Scoreboard Overlay (K / A / D / DMG / ADR) -->
+          <div id="tab-scoreboard-overlay" class="tab-sb-overlay hidden" aria-label="Match Scoreboard">
+            <div class="tab-sb-card">
+              <header class="tab-sb-head">
+                <div class="tab-sb-meta">
+                  <span id="tab-sb-map" class="tab-sb-map">SANDSTONE DUAL</span>
+                  <span id="tab-sb-mode" class="tab-sb-mode">BOMB DEFUSAL · ROUND 1</span>
+                </div>
+                <div class="tab-sb-score-strip">
+                  <div class="tab-sb-team-chip ct">
+                    <span class="tab-sb-side-lbl">CT</span>
+                    <span id="tab-sb-score-ct" class="tab-sb-score-num">0</span>
+                    <span id="tab-sb-alive-ct" class="tab-sb-alive-lbl">5 / 5 ALIVE</span>
+                  </div>
+                  <span class="tab-sb-vs">VS</span>
+                  <div class="tab-sb-team-chip t">
+                    <span id="tab-sb-alive-t" class="tab-sb-alive-lbl">5 / 5 ALIVE</span>
+                    <span id="tab-sb-score-t" class="tab-sb-score-num">0</span>
+                    <span class="tab-sb-side-lbl">T</span>
+                  </div>
+                </div>
+              </header>
+              <div id="tab-sb-body" class="tab-sb-body"></div>
+              <footer class="tab-sb-foot">
+                <span>松开 <b>Tab</b> 关闭战绩板 · K=杀敌 · A=助攻(≥40伤害) · D=死亡 · DMG=总伤害 · ADR=场均伤害</span>
+              </footer>
+            </div>
+          </div>
+
+          <!-- Human Commander Tactical Command Bar (Singleplayer + LAN Commander Mode) -->
+          <div id="commander-bar" class="commander-bar hidden">
+            <div class="commander-bar-head">
+              <span id="commander-bar-title" class="commander-bar-title">🎙️ 指挥官战术指令 · COMMANDER IGL</span>
+              <span id="commander-active-pill" class="mini-pill">AI AUTO</span>
+              <button type="button" id="btn-commander-collapse" class="btn-cmd-mini" title="Collapse/Expand Command Strip">▾</button>
+            </div>
+            <div id="commander-btn-grid" class="commander-btn-grid"></div>
+          </div>
+
+          <!-- Replay Mode Watermark -->
+          <div id="replay-watermark" class="replay-watermark hidden">
+            REPLAY PLAYBACK · <span id="replay-watermark-text">0 / 0</span>
+          </div>
+
+          <!-- Runtime Binding Notice (Fallback vs Wired / LAN) -->
+          <div id="runtime-badge" class="runtime-badge"></div>
+        </section>
+
+        <!-- Right-Side Inspector (God / Team Structured) OR Sensory Proof Drawer (Multimodal) -->
+        <aside class="inspector-panel" id="inspector-panel">
+          <div class="inspector-header">
+            <h2 id="inspector-title">God Structured Inspector</h2>
+            <span id="inspector-tag" class="inspector-tag tag-god">OMNISCIENT</span>
+          </div>
+          <div class="inspector-body" id="inspector-body"></div>
+        </aside>
+      </main>
+
+      <!-- Bottom Transport & Replay Bar -->
+      <footer class="transport-bar">
+        <div class="transport-left">
+          <button type="button" id="btn-play-pause" class="btn-transport primary" title="Play / Pause (Space)">⏸ Pause</button>
+          <button type="button" id="btn-step-tick" class="btn-transport" title="Step Single Simulation Tick (.)">+1 Tick</button>
+          <div class="speed-group" id="speed-group" aria-label="Simulation Time Scale">
+            <button type="button" class="speed-btn" data-speed="0.1">0.1x</button>
+            <button type="button" class="speed-btn" data-speed="0.25">0.25x</button>
+            <button type="button" class="speed-btn" data-speed="0.5">0.5x</button>
+            <button type="button" class="speed-btn active" data-speed="1">1x</button>
+            <button type="button" class="speed-btn" data-speed="2">2x</button>
+            <button type="button" class="speed-btn" data-speed="4">4x</button>
+            <button type="button" class="speed-btn" data-speed="8">8x</button>
+          </div>
+        </div>
+
+        <div class="transport-center">
+          <span class="stat-chip">TICK <b id="stat-tick">0</b></span>
+          <span class="stat-chip">TIME <b id="stat-simtime">0.00s</b></span>
+          <span class="stat-chip">ROUND <b id="stat-round">1</b></span>
+          <span class="stat-chip ct-text">CT <b id="stat-score-ct">0</b></span>
+          <span class="stat-chip t-text">T <b id="stat-score-t">0</b></span>
+          <span class="stat-chip">FPS <b id="stat-fps">60</b></span>
+          <div id="replay-progress-wrap" class="replay-progress-wrap hidden">
+            <div class="replay-bar-track">
+              <div id="replay-bar-fill" class="replay-bar-fill"></div>
+            </div>
+            <button type="button" id="btn-replay-restart" class="btn-subtle">↺ Restart</button>
+            <button type="button" id="btn-replay-exit" class="btn-subtle">✕ Exit Replay</button>
+          </div>
+        </div>
+
+        <div class="transport-right">
+          <button type="button" id="btn-export-replay" class="btn-subtle">⬇ Export Replay</button>
+          <button type="button" id="btn-import-replay" class="btn-subtle">⬆ Import Replay</button>
+          <input type="file" id="input-import-replay" accept=".json,application/json" class="hidden" />
+        </div>
+      </footer>
+
+      <!-- Tactical Start / Match Setup Screen Overlay -->
+      <div id="start-screen-overlay" class="start-overlay hidden" role="dialog" aria-modal="true" aria-label="Tactical Match Setup">
+        <div class="start-card">
+          <header class="start-header">
+            <div class="start-title-group">
+              <div class="start-kicker">5v5 COMPETITIVE FPS AI RESEARCH SANDBOX</div>
+              <h1 class="start-title">战术开局配置 · Match &amp; Visual Setup</h1>
+            </div>
+            <div class="start-header-right">
+              <span id="start-preview-pill" class="start-preview-pill">LIVE 3D PREVIEW</span>
+              <button type="button" id="btn-start-close-x" class="btn-icon" title="Close &amp; Return to Current View (Esc)">✕</button>
+            </div>
+          </header>
+
+          <div class="start-body">
+            <!-- 1. Map Picker (3 Visual Cards) -->
+            <section class="start-section">
+              <div class="start-sec-head">
+                <span class="start-sec-title">1. 选择地图 · ARENA MAP</span>
+                <span class="start-sec-hint">点击卡片实时切换背景 3D 场景预览</span>
+              </div>
+              <div id="start-map-grid" class="start-map-grid"></div>
+            </section>
+
+            <!-- 2. Art & Render Style Mode (Fixed vs Random/Round) + 8 Style Cards -->
+            <section class="start-section">
+              <div class="start-sec-head start-style-head">
+                <div class="start-sec-title-wrap">
+                  <span class="start-sec-title">2. 画风与渲染风格 · ART &amp; RENDER STYLE</span>
+                  <span id="start-theme-mode-desc" class="start-sec-hint">整局锁定选定的固定画风与渲染风格</span>
+                </div>
+                <div class="start-mode-toggle" id="start-theme-mode-toggle" role="tablist" aria-label="Art and Render Style Mode">
+                  <button type="button" class="start-mode-btn active" data-start-theme-mode="fixed">
+                    🔒 固定画风模式 (Fixed Style)
+                  </button>
+                  <button type="button" class="start-mode-btn" data-start-theme-mode="random_per_round">
+                    🎲 每回合随机画风 (Random / Round)
+                  </button>
+                </div>
+              </div>
+              <div id="start-style-grid" class="start-style-grid"></div>
+            </section>
+
+            <!-- 3. Quick Match Settings Row -->
+            <section class="start-section">
+              <div class="start-sec-head">
+                <span class="start-sec-title">3. 对局参数 · MATCH SETTINGS</span>
+                <span class="start-sec-hint">支持单人观战、人类指挥官/队员 FPS 游玩与局域网多人联机</span>
+              </div>
+              <div class="start-settings-grid">
+                <label class="start-field">
+                  <span>身份 / 接入 · Entry Role</span>
+                  <select id="start-entry-role" class="start-select">
+                    <option value="spectate_god" selected>👁️ 观战 / 上帝视角 (God View)</option>
+                    <option value="solo_commander">🎙️ 单人游玩 · 指挥官 (Solo Commander)</option>
+                    <option value="solo_member">📋 单人游玩 · 普通队员 (Solo Member)</option>
+                    <option value="lan_multiplayer">🌐 局域网多人 (LAN Multiplayer)</option>
+                  </select>
+                </label>
+                <label class="start-field">
+                  <span>玩法模式 · Game Mode</span>
+                  <select id="start-game-mode" class="start-select">
+                    <option value="bomb_defusal" selected>爆破 Bomb Defusal</option>
+                    <option value="tdm">死斗 Team Deathmatch</option>
+                  </select>
+                </label>
+                <label class="start-field">
+                  <span>阵容人数 · Team Size</span>
+                  <select id="start-team-size" class="start-select">
+                    <option value="1">1v1</option>
+                    <option value="2">2v2</option>
+                    <option value="3">3v3</option>
+                    <option value="4">4v4</option>
+                    <option value="5" selected>5v5</option>
+                  </select>
+                </label>
+                <label class="start-field start-field-ct">
+                  <span>CT AI 风格 · CT Preset</span>
+                  <select id="start-ct-preset" class="start-select">
+                    <option value="random">random</option>
+                    <option value="casual">casual</option>
+                    <option value="skilled">skilled</option>
+                    <option value="mechanical">mechanical</option>
+                    <option value="strategic" selected>strategic</option>
+                    <option value="structured">structured</option>
+                    <option value="adaptive">adaptive</option>
+                  </select>
+                </label>
+                <label class="start-field start-field-t">
+                  <span>T AI 风格 · T Preset</span>
+                  <select id="start-t-preset" class="start-select">
+                    <option value="random">random</option>
+                    <option value="casual">casual</option>
+                    <option value="skilled">skilled</option>
+                    <option value="mechanical">mechanical</option>
+                    <option value="strategic" selected>strategic</option>
+                    <option value="structured">structured</option>
+                    <option value="adaptive">adaptive</option>
+                  </select>
+                </label>
+                <label class="start-field">
+                  <span>随机种子 · PRNG Seed</span>
+                  <div class="start-seed-row">
+                    <input id="start-seed" type="number" class="start-input" value="20261213" step="1" />
+                    <button type="button" id="btn-start-rand-seed" class="btn-icon" title="Randomize Seed">🎲</button>
+                  </div>
+                </label>
+              </div>
+            </section>
+          </div>
+
+          <footer class="start-footer">
+            <button type="button" id="btn-start-resume" class="btn-subtle btn-start-secondary">
+              ✕ 返回当前画面
+            </button>
+            <div class="start-footer-right">
+              <span id="start-launch-summary" class="start-launch-summary"></span>
+              <button type="button" id="btn-start-launch" class="btn-start-primary">
+                ▶ 进入对局 (Start Match)
+              </button>
+            </div>
+          </footer>
+        </div>
+      </div>
+
+      <!-- AI Model Challenge / Model Bridge Help Modal -->
+      <div id="model-bridge-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="AI Model Challenge &amp; LAN Commands">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h3>🤖 AI 模型挑战 · Model Bridge &amp; LAN Launch Guide</h3>
+            <button type="button" id="btn-close-bridge-modal" class="btn-icon">✕</button>
+          </div>
+          <div class="modal-body">
+            <p class="modal-intro">
+              支持 <b>1 个模型统一控制 5 个 AI（Centralized Team）</b> 以及 <b>5 个独立模型各自控制 1 个 AI（Decentralized Agents）</b>，同时支持局域网多人类 + AI 混战。
+            </p>
+
+            <div class="cmd-block">
+              <div class="cmd-block-head">
+                <span>1. 启动 Model Bridge 服务端 (WS :8766 / 可选 TCP :8767)</span>
+                <button type="button" class="btn-subtle btn-copy-cmd" data-copy="npm run start --workspace=apps/model-bridge">Copy</button>
+              </div>
+              <pre>npm run start --workspace=apps/model-bridge</pre>
+            </div>
+
+            <div class="cmd-block">
+              <div class="cmd-block-head">
+                <span>2A. 单模型控 5 AI (1-Model → 5-AI · centralized_team)</span>
+                <button type="button" class="btn-subtle btn-copy-cmd" data-copy="python3 rl/python/demo_1model_5agents.py">Copy</button>
+              </div>
+              <pre>python3 rl/python/demo_1model_5agents.py</pre>
+            </div>
+
+            <div class="cmd-block">
+              <div class="cmd-block-head">
+                <span>2B. 5 独立模型各控 1 AI (5-Models → 1-Each · decentralized_agents)</span>
+                <button type="button" class="btn-subtle btn-copy-cmd" data-copy="python3 rl/python/demo_5models_1each.py">Copy</button>
+              </div>
+              <pre>python3 rl/python/demo_5models_1each.py</pre>
+            </div>
+
+            <div class="cmd-block">
+              <div class="cmd-block-head">
+                <span>3. 启动局域网多人服务端 (LAN Multiplayer · WS :8765)</span>
+                <button type="button" class="btn-subtle btn-copy-cmd" data-copy="npm run start --workspace=apps/lan-server">Copy</button>
+              </div>
+              <pre>npm run start --workspace=apps/lan-server</pre>
+            </div>
+
+            <div class="modal-note">
+              提示：模型桥接完整 Python SDK 位于 <code>rl/python/sandbox_env.py</code> 与 <code>rl/python/README.md</code>，支持 <code>team_structured</code> 与 <code>multimodal_nonintrusive</code> (RGB + 3D 音频) 接入。
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

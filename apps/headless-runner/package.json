@@ -1,0 +1,16 @@
+{
+  "name": "@sandbox/headless-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@sandbox/ai-bots": "0.1.0",
+    "@sandbox/sim-core": "0.1.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "bench": "tsx src/bench.ts",
+    "verify:replay": "tsx src/verifyReplay.ts"
+  }
+}
