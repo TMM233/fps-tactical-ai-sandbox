@@ -56,6 +56,7 @@ export interface HudRenderInput {
   advisoryWaypoint?: AdvisoryWaypoint | null;
   aliveCounts?: HudAliveCounts | null;
   spectatorBanner?: HudSpectatorBanner | null;
+  timeScale?: number;
 }
 
 function formatClock(seconds: number): string {
@@ -246,6 +247,12 @@ export class TacticalHudRenderer {
       aliveCounts: { CT: ctAlive, T: tAlive, ctTotal, tTotal },
     });
 
+    // 5.5. Subtle Time-Scale Badge when playing in Slow-Mo or Fast-Forward
+    if (input.timeScale !== undefined && Math.abs(input.timeScale - 1) > 0.005) {
+      const badgeY = phase === 'live' ? 66 : 114;
+      this.drawTimeScaleBadge(ctx, w, badgeY, input.timeScale);
+    }
+
     // 6. Bomb Plant / Defuse Progress Bar
     const plantProgress = teamObs ? teamObs.objective.plantProgress : world.bomb.plantProgress;
     const defuseProgress = teamObs ? teamObs.objective.defuseProgress : world.bomb.defuseProgress;
@@ -272,6 +279,35 @@ export class TacticalHudRenderer {
     if (isFirstPerson && teamObs && teamObs.self.alive && teamObs.self.flashBlindness > 0.01) {
       this.drawFlashWhiteout(ctx, w, h, teamObs.self.flashBlindness);
     }
+  }
+
+  private drawTimeScaleBadge(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    y: number,
+    timeScale: number,
+  ): void {
+    const isSlow = timeScale < 1;
+    const label = `${isSlow ? '⏱' : '⚡'} ${timeScale}x ${isSlow ? 'SLOW-MO' : 'SPEED'}  ·  [ / ] 调速  \\ 1x`;
+    ctx.save();
+    ctx.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const textW = ctx.measureText(label).width;
+    const bw = textW + 22;
+    const bh = 22;
+    const bx = Math.round((w - bw) / 2);
+    ctx.fillStyle = isSlow ? 'rgba(15, 23, 42, 0.78)' : 'rgba(69, 26, 3, 0.78)';
+    ctx.strokeStyle = isSlow ? 'rgba(56, 189, 248, 0.75)' : 'rgba(251, 191, 36, 0.8)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(bx, y, bw, bh, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isSlow ? '#bae6fd' : '#fde68a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, w / 2, y + bh / 2 + 0.5);
+    ctx.restore();
   }
 
   /**

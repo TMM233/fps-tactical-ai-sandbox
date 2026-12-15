@@ -67,6 +67,7 @@ type SessionMode = 'singleplayer' | 'lan';
 export type ThemeMode = 'fixed' | 'random_per_round';
 type StartEntryRole = 'spectate_god' | 'solo_commander' | 'solo_member' | 'lan_multiplayer';
 type Phase2UtilityId = UtilityId | 'molotov' | 'he';
+const SPEED_STEPS = [0.1, 0.25, 0.5, 1, 2, 4, 8] as const;
 
 const START_MAP_SUBTITLES: Readonly<Record<string, string>> = {
   sandstone_dual: '沙金沙漠 · 4-Tier Elevation · A Long / Cat / B Tunnel',
@@ -1407,10 +1408,7 @@ class SandboxWebApp {
       if (!btn) return;
       const spd = Number.parseFloat(btn.dataset.speed ?? '1');
       if (Number.isFinite(spd) && spd > 0) {
-        if (this.state.sessionMode === 'lan' && this.lanClient.isConnected()) {
-          this.lanClient.setTimeScale(Math.max(0.25, Math.min(4, spd)));
-        }
-        this.setTimeScale(spd);
+        this.requestTimeScale(spd);
       }
     });
 
@@ -1541,6 +1539,25 @@ class SandboxWebApp {
         if (matched) {
           e.preventDefault();
           this.issueCommanderOrder({ kind: matched.kind });
+          return;
+        }
+      }
+
+      // In-game Simulation Speed Hotkeys (work even while Pointer-Locked in FPS player mode!)
+      if (!inForm && !e.repeat) {
+        if (e.code === 'BracketLeft') {
+          e.preventDefault();
+          this.stepTimeScale(-1);
+          return;
+        }
+        if (e.code === 'BracketRight') {
+          e.preventDefault();
+          this.stepTimeScale(1);
+          return;
+        }
+        if (e.code === 'Backslash') {
+          e.preventDefault();
+          this.requestTimeScale(1);
           return;
         }
       }
@@ -2070,6 +2087,7 @@ class SandboxWebApp {
     (this.mustGet('cfg-ct-preset') as HTMLSelectElement).value = room.config.ctPreset;
     (this.mustGet('cfg-t-preset') as HTMLSelectElement).value = room.config.tPreset;
     (this.mustGet('cfg-seed') as HTMLInputElement).value = String(room.config.seed);
+    this.setTimeScale(room.config.timeScale);
 
     this.btnPlayPause.textContent =
       room.status === 'lobby' ? '▶ Start' : room.paused ? '▶ Resume' : '⏸ Pause';
@@ -2460,7 +2478,6 @@ class SandboxWebApp {
         this.runtime.exitReplay();
         this.updateReplayUi();
       }
-      this.setTimeScale(1);
       this.setPlaying(true);
       this.runtime.setHumanControlledAgent(this.state.focalAgentId);
       this.fpsInput.setActive(true);
@@ -2501,11 +2518,36 @@ class SandboxWebApp {
     this.btnPlayPause.textContent = playing ? '⏸ Pause' : '▶ Play';
   }
 
+  private requestTimeScale(scale: number): void {
+    const clamped = Math.max(0.1, Math.min(8, scale));
+    if (this.state.sessionMode === 'lan' && this.lanClient.isConnected()) {
+      this.lanClient.setTimeScale(clamped);
+    }
+    this.setTimeScale(clamped);
+  }
+
+  private stepTimeScale(direction: -1 | 1): void {
+    const cur = this.state.timeScale;
+    let nearestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < SPEED_STEPS.length; i++) {
+      const dist = Math.abs(SPEED_STEPS[i] - cur);
+      if (dist < bestDist) {
+        bestDist = dist;
+        nearestIdx = i;
+      }
+    }
+    const nextIdx = Math.max(0, Math.min(SPEED_STEPS.length - 1, nearestIdx + direction));
+    this.requestTimeScale(SPEED_STEPS[nextIdx]);
+  }
+
   private setTimeScale(scale: number): void {
     this.state.timeScale = scale;
     this.mustGet('speed-group')
       .querySelectorAll<HTMLButtonElement>('[data-speed]')
-      .forEach((b) => b.classList.toggle('active', Number.parseFloat(b.dataset.speed ?? '0') === scale));
+      .forEach((b) =>
+        b.classList.toggle('active', Math.abs(Number.parseFloat(b.dataset.speed ?? '0') - scale) < 1e-4),
+      );
   }
 
   private selectFocalAgent(agentId: number): void {
@@ -2832,14 +2874,19 @@ class SandboxWebApp {
     if (this.state.sessionMode === 'lan') {
       // Stream human AgentAction to authoritative LAN server at 64Hz cadence when playing
       if (this.isHumanFpsPlaying() && this.fpsInput.isActive()) {
-        this.lanInputAccum += rawDt;
+        const lanScale = Math.max(
+          0.1,
+          Math.min(8, this.lanClient.getRoomState()?.config.timeScale ?? this.state.timeScale),
+        );
+        this.lanInputAccum += rawDt * lanScale;
+        const maxSent = Math.min(16, Math.ceil(lanScale * 4) + 2);
         let sent = 0;
-        while (this.lanInputAccum >= FIXED_DT && sent < 4) {
+        while (this.lanInputAccum >= FIXED_DT && sent < maxSent) {
           this.lanClient.sendInput(this.fpsInput.consumeTickAction());
           this.lanInputAccum -= FIXED_DT;
           sent++;
         }
-        if (sent === 4) this.lanInputAccum = 0;
+        if (sent === maxSent) this.lanInputAccum = 0;
       } else {
         this.lanInputAccum = 0;
       }
@@ -2851,12 +2898,9 @@ class SandboxWebApp {
         this.syncAgentRoster(this.lanRenderGodObs.world.agents);
       }
     } else {
-      // Singleplayer fixed-timestep simulation accumulator
+      // Singleplayer fixed-timestep simulation accumulator (respects user timeScale in BOTH spectator & human FPS modes!)
       if (this.state.playing) {
-        const scale =
-          this.state.humanControlEnabled && this.state.accessMode === 'multimodal_nonintrusive'
-            ? 1
-            : this.state.timeScale;
+        const scale = this.state.timeScale;
         this.accumulator += rawDt * scale;
         const maxSteps = Math.min(32, Math.ceil(scale * 4) + 3);
         let steps = 0;
@@ -2983,6 +3027,7 @@ class SandboxWebApp {
       advisoryWaypoint,
       aliveCounts: this.state.sessionMode === 'lan' ? this.lanAliveCounts : null,
       spectatorBanner: spectateView.spectatorBanner,
+      timeScale: this.state.timeScale,
     });
 
     // Update bottom transport stats

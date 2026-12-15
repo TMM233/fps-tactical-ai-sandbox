@@ -245,8 +245,8 @@ function normalizeRoomConfig(
     seed: (Number.isFinite(merged.seed) ? merged.seed : base.seed) >>> 0,
     timeScale: clamp(
       Number.isFinite(merged.timeScale) ? merged.timeScale : base.timeScale,
-      0.25,
-      4,
+      0.1,
+      8,
     ),
     maxRounds: clamp(
       Math.floor(Number.isFinite(merged.maxRounds) ? merged.maxRounds : base.maxRounds),
